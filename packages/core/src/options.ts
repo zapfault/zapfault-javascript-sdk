@@ -1,0 +1,129 @@
+// The settings init resolves: an argument wins, then a ZAPFAULT_* environment
+// variable, then the default.
+
+import { warnOnce } from "./debug";
+
+export type Level = "fatal" | "error" | "warning" | "info" | "debug";
+
+export interface Options {
+  /** Where to send events; without one the SDK is off. Default: ZAPFAULT_DSN. */
+  dsn?: string;
+  /** false turns the SDK off. */
+  enabled?: boolean;
+  /** Prints what the SDK does. */
+  debug?: boolean;
+  /** Default: APP_ENV, ENVIRONMENT or NODE_ENV, then "production". */
+  environment?: string;
+  /** The app's version. Default: the commit your host sets, then `git rev-parse HEAD`. */
+  release?: string;
+  /** The name of this app or service. */
+  service?: string;
+  /** The share of events sent, 0 to 1. */
+  sampleRate?: number;
+  /** "console" prints events instead of sending them. */
+  transport?: "http" | "console";
+  /** Events waiting to be sent; more are dropped. Default 100. */
+  maxQueueSize?: number;
+  /** Milliseconds to keep sending when the process ends. Default 2000. */
+  shutdownTimeout?: number;
+}
+
+export interface Resolved {
+  dsn?: string;
+  enabled: boolean;
+  debug: boolean;
+  environment: string;
+  release?: string;
+  service?: string;
+  sampleRate: number;
+  transport: "http" | "console";
+  maxQueueSize: number;
+  shutdownTimeout: number;
+}
+
+export type Env = (name: string) => string | undefined;
+
+// Hosting platforms that set the deployed commit for us.
+const RELEASE_VARS = [
+  "GITHUB_SHA",
+  "VERCEL_GIT_COMMIT_SHA",
+  "RENDER_GIT_COMMIT",
+  "HEROKU_SLUG_COMMIT",
+  "RAILWAY_GIT_COMMIT_SHA",
+  "CF_PAGES_COMMIT_SHA",
+];
+
+export function resolveOptions(input: Options, env: Env): Resolved {
+  const args: Record<string, unknown> = { ...input };
+  function get<T>(name: string, convert: (value: unknown) => T, fallback: T, fromEnv = true): T {
+    let value = args[name];
+    delete args[name];
+    if (value == null && fromEnv)
+      value = env(`ZAPFAULT_${name.replace(/[A-Z]/g, "_$&").toUpperCase()}`) || undefined;
+    if (value == null) return fallback;
+    try {
+      return convert(value);
+    } catch {
+      warnOnce(`invalid ${name} ${JSON.stringify(value)}, using ${JSON.stringify(fallback)}`);
+      return fallback;
+    }
+  }
+  const first = (...names: string[]) => names.map(env).find(Boolean);
+  const resolved: Resolved = {
+    dsn: get("dsn", text, undefined),
+    enabled: get("enabled", bool, true),
+    debug: get("debug", bool, false),
+    environment:
+      get("environment", text, undefined) || first("APP_ENV", "ENVIRONMENT", "NODE_ENV") || "production",
+    release: get("release", text, undefined) || first(...RELEASE_VARS),
+    service: get("service", text, undefined),
+    sampleRate: get("sampleRate", rate, 1),
+    transport: get("transport", transport, "http"),
+    maxQueueSize: get("maxQueueSize", count, 100, false),
+    shutdownTimeout: get("shutdownTimeout", milliseconds, 2000, false),
+  };
+  for (const name of Object.keys(args)) warnOnce(`unknown option "${name}" ignored`);
+  return resolved;
+}
+
+function text(value: unknown): string {
+  if (typeof value !== "string") throw new TypeError();
+  return value;
+}
+
+function bool(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  const word = String(value).trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(word)) return true;
+  if (["0", "false", "no", "off"].includes(word)) return false;
+  throw new TypeError();
+}
+
+function number(value: unknown): number {
+  const n = typeof value === "string" ? Number(value.trim()) : value;
+  if (typeof n !== "number" || Number.isNaN(n)) throw new TypeError();
+  return n;
+}
+
+function rate(value: unknown): number {
+  const n = number(value);
+  if (n < 0 || n > 1) throw new RangeError();
+  return n;
+}
+
+function count(value: unknown): number {
+  const n = number(value);
+  if (!Number.isInteger(n) || n < 1) throw new RangeError();
+  return n;
+}
+
+function milliseconds(value: unknown): number {
+  const n = number(value);
+  if (!Number.isFinite(n) || n < 0) throw new RangeError();
+  return n;
+}
+
+function transport(value: unknown): "http" | "console" {
+  if (value !== "http" && value !== "console") throw new TypeError();
+  return value;
+}
