@@ -1,15 +1,40 @@
 // Zapfault error tracking for Node.js. Call init({ dsn }) once when the app starts.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
-import { close, debug, describe, getClient, type Options, type Platform, start } from "@zapfault/core";
+import {
+  close,
+  debug,
+  describe,
+  getClient,
+  type Options,
+  type Platform,
+  type Scope,
+  start,
+} from "@zapfault/core";
 import { version } from "../package.json";
 import { frame } from "./frames";
 import { installHooks } from "./hooks";
+import { patchConsole, patchServers } from "./patches";
 import { connect } from "./transport";
 
-export type { Event, Hint, Level, Options } from "@zapfault/core";
-export { captureException, captureMessage, close, flush, isEnabled } from "@zapfault/core";
+export type { Breadcrumb, BreadcrumbType, Event, Hint, Level, Options, User } from "@zapfault/core";
+export {
+  addBreadcrumb,
+  captureException,
+  captureMessage,
+  close,
+  flush,
+  isEnabled,
+  setContext,
+  setTag,
+  setTags,
+  setUser,
+  withScope,
+} from "@zapfault/core";
+
+const scopes = new AsyncLocalStorage<Scope>();
 
 const node: Platform = {
   platform: "node",
@@ -24,6 +49,7 @@ const node: Platform = {
     os: { name: os.type() === "Windows_NT" ? "Windows" : os.type(), version: os.release() },
   }),
   frame,
+  scopes: { get: () => scopes.getStore(), run: (scope, callback) => scopes.run(scope, callback) },
   connect,
 };
 
@@ -40,6 +66,8 @@ export function init(options: Options = {}): void {
       installed = true;
       process.on("beforeExit", beforeExit);
       installHooks();
+      patchServers();
+      patchConsole();
     }
   } catch (error) {
     debug(`init failed: ${describe(error)}`);

@@ -23,7 +23,7 @@
     {
       "name": "@zapfault/node",
       "path": "packages/node/dist/index.js",
-      "limit": "8 KB"
+      "limit": "12 KB"
     }
   ]
 }

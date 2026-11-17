@@ -6,7 +6,8 @@ import { Client, type Platform } from "./client";
 import { debug, describe, setDebug, warnOnce } from "./debug";
 import { type Dsn, parseDsn } from "./dsn";
 import { type Options, type Resolved, resolveOptions } from "./options";
-import type { Level } from "./protocol";
+import type { Breadcrumb, Level, User } from "./protocol";
+import { currentScope, fork, resetScopes, type Scope } from "./scope";
 
 let client: Client | undefined;
 
@@ -15,7 +16,9 @@ export function start(options: Options, platform: Platform): Client | undefined 
   const old = client;
   client = undefined;
   if (old) void old.transport.close(old.options.shutdownTimeout);
-  client = create(resolveOptions(options, platform.env), platform);
+  const resolved = resolveOptions(options, platform.env);
+  resetScopes(resolved.maxBreadcrumbs, platform.scopes);
+  client = create(resolved, platform);
   return client;
 }
 
@@ -50,6 +53,54 @@ export function captureUnhandled(error: unknown, mechanism: string, handled = fa
   } catch (e) {
     debug(`captureException failed: ${describe(e)}`);
     return undefined;
+  }
+}
+
+/** Who was affected: id, email, username, ip_address and attributes. null clears it. */
+export function setUser(user: User | null): void {
+  onScope((scope) => scope.setUser(user));
+}
+
+/** A searchable key and value, like ("plan", "pro"); null removes the tag. */
+export function setTag(key: string, value: string | number | boolean | null): void {
+  onScope((scope) => scope.setTag(key, value));
+}
+
+export function setTags(tags: Record<string, string | number | boolean | null>): void {
+  onScope((scope) => {
+    for (const [key, value] of Object.entries(tags)) scope.setTag(key, value);
+  });
+}
+
+/** Structured data shown on the event, not searchable, like ("cart", { items: 3 }); null removes it. */
+export function setContext(name: string, context: Record<string, unknown> | null): void {
+  onScope((scope) => scope.setContext(name, context));
+}
+
+/** Something that happened; the latest ones are sent with the next error. */
+export function addBreadcrumb(breadcrumb: Breadcrumb): void {
+  onScope((scope) => scope.addBreadcrumb(breadcrumb));
+}
+
+/**
+ * Runs callback, and what it sets (user, tags, breadcrumbs) stays inside it,
+ * across every await. Returns what callback returns.
+ */
+export function withScope<T>(callback: () => T): T {
+  return client ? fork(callback) : callback();
+}
+
+/** For the platform: runs one incoming request in its own scope. */
+export function requestScope<T>(callback: () => T): T {
+  return client && !client.options.disabledIntegrations.includes("http") ? fork(callback, true) : callback();
+}
+
+function onScope(change: (scope: Scope) => void): void {
+  if (!client) return;
+  try {
+    change(currentScope());
+  } catch (error) {
+    debug(`setting scope data failed: ${describe(error)}`);
   }
 }
 

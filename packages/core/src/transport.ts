@@ -3,7 +3,7 @@
 // (Node's https, the browser's fetch) is the platform's Connection.
 // ConsoleTransport prints them instead.
 
-import { debug, describe, warnOnce } from "./debug";
+import { debug, describe, warnOnce, write } from "./debug";
 import type { Envelope } from "./protocol";
 
 export interface Transport {
@@ -180,7 +180,7 @@ export class HttpTransport implements Transport {
 export class ConsoleTransport implements Transport {
   send(envelope: Envelope): void {
     envelope.sent_at = new Date().toISOString();
-    console.error(JSON.stringify(envelope, null, 2));
+    write(JSON.stringify(envelope, null, 2));
   }
 
   async flush(): Promise<boolean> {

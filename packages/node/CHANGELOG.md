@@ -8,7 +8,11 @@ least one more minor release (one more major release from 1.0).
 ## Unreleased
 
 ### Added
-- `init`, `captureException`, `captureMessage`, `flush`, `close`, `isEnabled`.
+- `init`, `captureException`, `captureMessage`, `setUser`, `setTag`, `setTags`,
+  `setContext`, `addBreadcrumb`, `withScope`, `flush`, `close`, `isEnabled`.
+- Each incoming request to an `http` or `https` server has its own user, tags,
+  contexts and breadcrumbs.
+- Console lines become breadcrumbs.
 - Uncaught errors and unhandled rejections are reported, and Node still
   prints and exits as it would without the SDK.
 - Stack traces with `cause` chains and source lines; `node_modules` frames
@@ -17,5 +21,7 @@ least one more minor release (one more major release from 1.0).
   server answers 429 or 503. Events captured before `process.exit()` are sent.
 - Options `dsn`, `enabled`, `debug`, `environment`, `release`, `service`,
   `sampleRate`, `transport`, `maxQueueSize`, `shutdownTimeout`, `beforeSend`,
+  `maxBreadcrumbs`, `consoleBreadcrumbs`, `disabledIntegrations`,
   each also read from `ZAPFAULT_*` where it has a variable.
-- Types `Options`, `Level`, `Event` and `Hint`.
+- Types `Options`, `Level`, `Event`, `Hint`, `User`, `Breadcrumb` and
+  `BreadcrumbType`.

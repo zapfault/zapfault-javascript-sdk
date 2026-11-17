@@ -33,6 +33,39 @@ try {
 zapfault.captureMessage("Payment provider is slow", "warning");
 ```
 
+## Who, where and what happened before
+
+Add what you know about the moment, and every error after it carries it:
+
+```js
+zapfault.setUser({ id: "4821", email: "asha@example.com", attributes: { plan: "pro" } });
+zapfault.setTag("region", "eu"); // searchable on the issue list
+zapfault.setContext("cart", { items: 3, total: 49.99 }); // shown on the event
+zapfault.addBreadcrumb({ message: "cache miss", category: "cache", level: "warning" });
+```
+
+Each incoming request to a Node `http` or `https` server (and so Express,
+Fastify or Koa) gets its own copy of this data: what you set while handling one
+request is only on that request's errors, even with many requests at once. It
+follows every `await`, timer and callback. Data set outside requests, at
+startup, is on every request.
+
+To keep data to one job or operation of your own, run it in `withScope`:
+
+```js
+await zapfault.withScope(async () => {
+  zapfault.setTag("job", "nightly-sync");
+  await runSync(); // its errors have job=nightly-sync; nothing leaks out
+});
+```
+
+An error thrown out of a request or `withScope` keeps its data, even when it is
+caught later or nobody catches it.
+
+`console.log`, `info`, `warn` and `error` lines are kept as breadcrumbs, the
+last 100 of each request (or of the process, outside requests), so an error
+shows what was printed before it. What they print doesn't change.
+
 ## Errors nobody catches
 
 Node's own behavior stays as it is. An uncaught error still prints the way
@@ -83,6 +116,9 @@ over the environment variable.
 | `transport` | `ZAPFAULT_TRANSPORT` | `"http"`; `"console"` prints events instead of sending them |
 | `maxQueueSize` | | `100`: events waiting to be sent; more are dropped |
 | `shutdownTimeout` | | `2000` milliseconds |
+| `maxBreadcrumbs` | | `100`: breadcrumbs kept, 0 to 100 |
+| `consoleBreadcrumbs` | | `true`: console lines become breadcrumbs |
+| `disabledIntegrations` | | `[]`; `["http"]` stops giving each request its own scope |
 | `beforeSend` | | Called with each event and a hint before it is sent; return the event, changed or not, or `null` to drop it. `hint.originalException` is the error itself. |
 
 ## Types
@@ -111,6 +147,11 @@ zapfault.captureMessage("Payment provider is slow", "warn"); // error: "warn" is
 | `init(options?)` | Turns the SDK on. Calling it again replaces the earlier setup. |
 | `captureException(error)` | Sends an error you caught, marked handled. Anything thrown works, not only `Error` objects. Returns the event ID. |
 | `captureMessage(message, level = "info")` | Sends a message. `level` is `fatal`, `error`, `warning`, `info` or `debug`. Returns the event ID. |
+| `setUser(user)` | Who was affected: `id`, `email`, `username`, `ip_address`, `attributes`. `null` clears it. |
+| `setTag(key, value)`, `setTags(tags)` | Searchable keys and values, like `plan: "pro"`: up to 50, keys of 1–32 letters, digits, `_ . : -`, values cut at 200 characters. `null` removes one. |
+| `setContext(name, data)` | Structured data shown on the event, not searchable. `null` removes it. |
+| `addBreadcrumb(breadcrumb)` | Something that happened: `message`, `category`, `level`, `type`, `data`. |
+| `withScope(callback)` | Runs `callback`; what it sets stays inside it. Returns what `callback` returns. |
 | `flush(timeout = 2000)` | Resolves `true` once everything captured so far is sent, `false` if time ran out. |
 | `close(timeout = 2000)` | Flushes, then turns the SDK off. |
 | `isEnabled()` | Whether the SDK is on. |

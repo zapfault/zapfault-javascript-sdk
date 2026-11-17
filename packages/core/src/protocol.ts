@@ -21,6 +21,27 @@ export interface Exception {
   stacktrace?: { frames: Frame[]; frames_omitted?: [number, number] };
 }
 
+/** Who was affected. */
+export interface User {
+  id?: string | number;
+  email?: string;
+  username?: string;
+  ip_address?: string;
+  /** Anything else about them, like { plan: "pro" }. */
+  attributes?: Record<string, unknown>;
+}
+
+export type BreadcrumbType = "default" | "http" | "navigation" | "ui" | "query" | "log";
+
+/** Something that happened; the latest ones are sent with the next error. */
+export interface Breadcrumb {
+  message?: string;
+  category?: string;
+  level?: Level;
+  type?: BreadcrumbType;
+  data?: Record<string, unknown>;
+}
+
 /** What `beforeSend` gets with an event: the value that was thrown or captured. */
 export interface Hint {
   originalException?: unknown;
@@ -35,6 +56,16 @@ export interface Event {
   platform: "node" | "browser";
   message?: string;
   exception?: { values: Exception[] };
+  user?: {
+    id?: string;
+    email?: string;
+    username?: string;
+    ip_address?: string;
+    attributes?: Record<string, unknown>;
+  };
+  tags?: Record<string, string>;
+  contexts?: Record<string, unknown>;
+  breadcrumbs?: Array<Breadcrumb & { timestamp: string }>;
   _meta?: { message?: { truncated_from: number } };
 }
 

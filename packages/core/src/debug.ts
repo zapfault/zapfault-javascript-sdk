@@ -28,7 +28,22 @@ export function describe(error: unknown): string {
 }
 
 function print(message: string): void {
+  write(`[zapfault] ${message}`);
+}
+
+let writing = false;
+
+/** Prints to stderr; console breadcrumbs skip what the SDK itself prints. */
+export function write(text: string): void {
+  writing = true;
   try {
-    console.error(`[zapfault] ${message}`);
-  } catch {}
+    console.error(text);
+  } catch {
+  } finally {
+    writing = false;
+  }
+}
+
+export function isWriting(): boolean {
+  return writing;
 }

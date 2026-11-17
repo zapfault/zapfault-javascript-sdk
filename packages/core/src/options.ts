@@ -31,7 +31,15 @@ export interface Options {
    * `hint.originalException` is the error itself, to tell errors apart by class.
    */
   beforeSend?: (event: Event, hint: Hint) => Event | null;
+  /** Breadcrumbs kept, 0 to 100. Default 100. */
+  maxBreadcrumbs?: number;
+  /** console.log, info, warn and error become breadcrumbs. Default true. */
+  consoleBreadcrumbs?: boolean;
+  /** Integrations to turn off: "http" gives each incoming request its own scope. */
+  disabledIntegrations?: Integration[];
 }
+
+export type Integration = "http";
 
 type Optional = "dsn" | "release" | "service" | "beforeSend";
 export type Resolved = Required<Omit<Options, Optional>> & Pick<Options, Optional>;
@@ -77,6 +85,9 @@ export function resolveOptions(input: Options, env: Env): Resolved {
     maxQueueSize: get("maxQueueSize", count, 100, false),
     shutdownTimeout: get("shutdownTimeout", milliseconds, 2000, false),
     beforeSend: get("beforeSend", fn, undefined, false),
+    maxBreadcrumbs: get("maxBreadcrumbs", breadcrumbs, 100, false),
+    consoleBreadcrumbs: get("consoleBreadcrumbs", bool, true, false),
+    disabledIntegrations: get("disabledIntegrations", names, [], false),
   };
   for (const name of Object.keys(args)) warnOnce(`unknown option "${name}" ignored`);
   return resolved;
@@ -119,6 +130,18 @@ function count(value: unknown): number {
   const n = number(value);
   if (!Number.isInteger(n) || n < 1) throw new RangeError();
   return n;
+}
+
+function breadcrumbs(value: unknown): number {
+  const n = number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 100) throw new RangeError();
+  return n;
+}
+
+function names(value: unknown): Integration[] {
+  const list = typeof value === "string" ? [value] : value;
+  if (!Array.isArray(list)) throw new TypeError();
+  return list.map(String) as Integration[];
 }
 
 function milliseconds(value: unknown): number {

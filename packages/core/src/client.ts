@@ -7,6 +7,7 @@ import type { Dsn } from "./dsn";
 import { exceptionValues, MAX_VALUE, type ToFrame, truncate } from "./event";
 import type { Env, Resolved } from "./options";
 import type { Envelope, Event, Hint, Level, Resource } from "./protocol";
+import { currentScope, LEVELS, type ScopeStorage, scopeFor } from "./scope";
 import { type Connection, ConsoleTransport, HttpTransport, type Transport } from "./transport";
 
 export interface Platform {
@@ -15,10 +16,10 @@ export interface Platform {
   env: Env;
   resource(options: Resolved): Resource;
   frame: ToFrame;
+  scopes: ScopeStorage;
   connect(endpoint: string): Connection;
 }
 
-const LEVELS: readonly string[] = ["fatal", "error", "warning", "info", "debug"] satisfies Level[];
 // The same error is sent once: captureException(e) then `throw e` would
 // otherwise be reported again as uncaught. Kept across init calls.
 const captured = new WeakSet<object>();
@@ -58,6 +59,7 @@ export class Client {
     const event = this.event(level);
     event.message = truncate(message, MAX_VALUE);
     if (message.length > MAX_VALUE) event._meta = { message: { truncated_from: message.length } };
+    currentScope().apply(event);
     return this.send(event, {});
   }
 
@@ -75,6 +77,7 @@ export class Client {
     if (last) last.mechanism = { type: mechanism, handled };
     const event = this.event("error");
     event.exception = { values };
+    scopeFor(error).apply(event);
     return this.send(event, { originalException: error });
   }
 
