@@ -2,7 +2,7 @@
 // variable, then the default.
 
 import { warnOnce } from "./debug";
-import type { Event } from "./protocol";
+import type { Event, Hint } from "./protocol";
 
 export interface Options {
   /** Where to send events; without one the SDK is off. Default: ZAPFAULT_DSN. */
@@ -28,8 +28,9 @@ export interface Options {
   /**
    * Called with each event before it is sent: return it (changed or not) to
    * send it, or null to drop it. If it throws, the event is dropped.
+   * `hint.originalException` is the error itself, to tell errors apart by class.
    */
-  beforeSend?: (event: Event) => Event | null;
+  beforeSend?: (event: Event, hint: Hint) => Event | null;
 }
 
 type Optional = "dsn" | "release" | "service" | "beforeSend";

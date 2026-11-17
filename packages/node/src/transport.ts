@@ -6,14 +6,13 @@
 import http from "node:http";
 import https from "node:https";
 import type { Socket } from "node:net";
+import { Worker } from "node:worker_threads";
 import zlib from "node:zlib";
-import { type Connection, debug } from "@zapfault/core";
+import { type Connection, debug, type Response } from "@zapfault/core";
 
 const TIMEOUT = 5_000;
 const IDLE_CLOSE = 30_000; // the server closes after 60 s, so normally the SDK does it
 const MAX_AGE = 300_000; // and a new one at least this often, so it follows DNS and load balancers
-
-type Response = { status: number; detail: string };
 
 export function connect(endpoint: string): Connection {
   const url = new URL(endpoint);
@@ -35,6 +34,7 @@ export function connect(endpoint: string): Connection {
           resolve({
             status: res.statusCode ?? 0,
             detail: Buffer.concat(chunks).toString(),
+            retryAfter: res.headers["retry-after"],
             reused: req.reusedSocket,
           }),
         );
@@ -55,13 +55,7 @@ export function connect(endpoint: string): Connection {
 
   return {
     async post(text, headers) {
-      let body: Buffer = Buffer.from(text);
-      const sent = { ...headers };
-      if (body.length > 1024) {
-        body = zlib.gzipSync(body);
-        sent["Content-Encoding"] = "gzip";
-      }
-      sent["Content-Length"] = String(body.length);
+      const { body, headers: sent } = encode(text, headers);
       try {
         return await request(body, sent);
       } catch (error) {
@@ -74,5 +68,40 @@ export function connect(endpoint: string): Connection {
       }
     },
     close: () => agent.destroy(),
+    sendNow(bodies, headers, timeout) {
+      const done = new Int32Array(new SharedArrayBuffer(4));
+      const requests = bodies.map((text) => encode(text, headers));
+      const worker = new Worker(SEND_NOW, { eval: true, workerData: { url: endpoint, requests, done } });
+      worker.unref();
+      if (Atomics.wait(done, 0, 0, timeout) === "timed-out")
+        debug("exiting before every event was sent (shutdownTimeout)");
+    },
   };
 }
+
+function encode(
+  text: string,
+  headers: Record<string, string>,
+): { body: Buffer; headers: Record<string, string> } {
+  let body: Buffer = Buffer.from(text);
+  const sent = { ...headers };
+  if (body.length > 1024) {
+    body = zlib.gzipSync(body);
+    sent["Content-Encoding"] = "gzip";
+  }
+  sent["Content-Length"] = String(body.length);
+  return { body, headers: sent };
+}
+
+// The process is about to exit, so its event loop never runs again: a worker
+// thread sends while this thread waits for it (Atomics.wait).
+const SEND_NOW = `
+const { workerData: { url, requests, done } } = require("node:worker_threads");
+const lib = require(url.startsWith("https:") ? "node:https" : "node:http");
+let left = requests.length;
+const finish = () => { if (--left === 0) { Atomics.store(done, 0, 1); Atomics.notify(done, 0); } };
+for (const { body, headers } of requests) {
+  const req = lib.request(url, { method: "POST", headers }, (res) => { res.resume(); res.on("end", finish); });
+  req.on("error", finish);
+  req.end(body);
+}`;

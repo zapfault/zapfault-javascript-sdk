@@ -4,8 +4,9 @@
 
 import { debug, describe, warnOnce } from "./debug";
 import type { Dsn } from "./dsn";
+import { exceptionValues, MAX_VALUE, type ToFrame, truncate } from "./event";
 import type { Env, Resolved } from "./options";
-import type { Envelope, Event, Level, Resource } from "./protocol";
+import type { Envelope, Event, Hint, Level, Resource } from "./protocol";
 import { type Connection, ConsoleTransport, HttpTransport, type Transport } from "./transport";
 
 export interface Platform {
@@ -13,11 +14,14 @@ export interface Platform {
   sdk: Envelope["sdk"];
   env: Env;
   resource(options: Resolved): Resource;
+  frame: ToFrame;
   connect(endpoint: string): Connection;
 }
 
 const LEVELS: readonly string[] = ["fatal", "error", "warning", "info", "debug"] satisfies Level[];
-const MAX_MESSAGE = 8192;
+// The same error is sent once: captureException(e) then `throw e` would
+// otherwise be reported again as uncaught. Kept across init calls.
+const captured = new WeakSet<object>();
 
 export class Client {
   readonly transport: Transport;
@@ -52,9 +56,26 @@ export class Client {
       level = "info";
     }
     const event = this.event(level);
-    event.message = truncate(message, MAX_MESSAGE);
-    if (message.length > MAX_MESSAGE) event._meta = { message: { truncated_from: message.length } };
-    return this.send(event);
+    event.message = truncate(message, MAX_VALUE);
+    if (message.length > MAX_VALUE) event._meta = { message: { truncated_from: message.length } };
+    return this.send(event, {});
+  }
+
+  captureException(error: unknown, mechanism: string, handled: boolean): string | undefined {
+    if (typeof error === "object" && error !== null) {
+      if (captured.has(error)) {
+        debug("exception already captured");
+        return undefined;
+      }
+      captured.add(error);
+    }
+    if (!this.sampled()) return undefined;
+    const values = exceptionValues(error, this.platform.frame);
+    const last = values[values.length - 1];
+    if (last) last.mechanism = { type: mechanism, handled };
+    const event = this.event("error");
+    event.exception = { values };
+    return this.send(event, { originalException: error });
   }
 
   private sampled(): boolean {
@@ -73,12 +94,12 @@ export class Client {
     };
   }
 
-  private send(event: Event): string | undefined {
+  private send(event: Event, hint: Hint): string | undefined {
     const { beforeSend } = this.options;
     if (beforeSend) {
       let kept: Event | null;
       try {
-        kept = beforeSend(event);
+        kept = beforeSend(event, hint);
       } catch (error) {
         warnOnce(`beforeSend threw, the event was dropped: ${describe(error)}`);
         return undefined;
@@ -92,13 +113,6 @@ export class Client {
     this.transport.send({ ...this.head, items: [event] });
     return event.event_id;
   }
-}
-
-export function truncate(text: string, limit: number): string {
-  if (text.length <= limit) return text;
-  let end = limit - 1;
-  if (/[\uD800-\uDBFF]/.test(text[end - 1] ?? "")) end--; // don't cut a character in two
-  return `${text.slice(0, end)}…`;
 }
 
 function eventId(): string {

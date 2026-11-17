@@ -33,6 +33,26 @@ export function captureMessage(message: string, level: Level = "info"): string |
   }
 }
 
+/**
+ * Sends an error you caught as an event, marked handled. Anything thrown works,
+ * not only Error objects. The same error is sent once, so capturing it and then
+ * throwing it on does not report it twice. Returns its event ID, or undefined
+ * when the SDK is off.
+ */
+export function captureException(error: unknown): string | undefined {
+  return captureUnhandled(error, "manual", true);
+}
+
+/** For the platform's hooks: an error nobody caught, with how it was caught. */
+export function captureUnhandled(error: unknown, mechanism: string, handled = false): string | undefined {
+  try {
+    return client?.captureException(error, mechanism, handled);
+  } catch (e) {
+    debug(`captureException failed: ${describe(e)}`);
+    return undefined;
+  }
+}
+
 /** Waits until everything captured so far is sent, at most timeout ms. Resolves false if time ran out. */
 export async function flush(timeout = 2000): Promise<boolean> {
   try {

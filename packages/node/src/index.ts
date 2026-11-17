@@ -4,10 +4,12 @@ import { execFileSync } from "node:child_process";
 import os from "node:os";
 import { close, debug, describe, getClient, type Options, type Platform, start } from "@zapfault/core";
 import { version } from "../package.json";
+import { frame } from "./frames";
+import { installHooks } from "./hooks";
 import { connect } from "./transport";
 
-export type { Event, Level, Options } from "@zapfault/core";
-export { captureMessage, close, flush, isEnabled } from "@zapfault/core";
+export type { Event, Hint, Level, Options } from "@zapfault/core";
+export { captureException, captureMessage, close, flush, isEnabled } from "@zapfault/core";
 
 const node: Platform = {
   platform: "node",
@@ -21,18 +23,23 @@ const node: Platform = {
     runtime: { name: "node", version: process.versions.node },
     os: { name: os.type() === "Windows_NT" ? "Windows" : os.type(), version: os.release() },
   }),
+  frame,
   connect,
 };
 
 let installed = false;
 let exiting = false;
 
-/** Turns the SDK on. Calling it again replaces the earlier setup. */
+/**
+ * Turns the SDK on: errors nobody catches are reported from then on. Calling
+ * it again replaces the earlier setup.
+ */
 export function init(options: Options = {}): void {
   try {
     if (start(options, node) && !installed) {
       installed = true;
       process.on("beforeExit", beforeExit);
+      installHooks();
     }
   } catch (error) {
     debug(`init failed: ${describe(error)}`);
@@ -46,7 +53,7 @@ function beforeExit(): void {
   const client = getClient();
   if (!client || exiting) return;
   exiting = true;
-  void client.transport.flush(client.options.shutdownTimeout).then(async (sent) => {
+  void client.transport.flush(client.options.shutdownTimeout, true).then(async (sent) => {
     if (!sent) {
       debug("exiting before every event was sent (shutdownTimeout)");
       await close(0);

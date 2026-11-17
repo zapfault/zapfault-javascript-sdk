@@ -8,8 +8,14 @@ least one more minor release (one more major release from 1.0).
 ## Unreleased
 
 ### Added
-- `init`, `captureMessage`, `flush`, `close`, `isEnabled`.
+- `init`, `captureException`, `captureMessage`, `flush`, `close`, `isEnabled`.
+- Uncaught errors and unhandled rejections are reported, and Node still
+  prints and exits as it would without the SDK.
+- Stack traces with `cause` chains and source lines; `node_modules` frames
+  marked as library code.
+- Sending tries again after a network error or a 5xx, and pauses when the
+  server answers 429 or 503. Events captured before `process.exit()` are sent.
 - Options `dsn`, `enabled`, `debug`, `environment`, `release`, `service`,
   `sampleRate`, `transport`, `maxQueueSize`, `shutdownTimeout`, `beforeSend`,
   each also read from `ZAPFAULT_*` where it has a variable.
-- Types `Options`, `Level` and `Event`.
+- Types `Options`, `Level`, `Event` and `Hint`.

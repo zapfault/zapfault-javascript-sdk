@@ -21,6 +21,11 @@ export interface Exception {
   stacktrace?: { frames: Frame[]; frames_omitted?: [number, number] };
 }
 
+/** What `beforeSend` gets with an event: the value that was thrown or captured. */
+export interface Hint {
+  originalException?: unknown;
+}
+
 /** One error or message, as `beforeSend` sees it. */
 export interface Event {
   type: "error";
