@@ -16,13 +16,15 @@ export interface Transport {
   close(timeout: number): Promise<boolean>;
   /** The process ends right after this returns: sends what is pending now, then closes. */
   drain(timeout: number): void;
+  /** The page may be closing: starts sending what is queued at once, and keeps going. */
+  sendQueued(): void;
 }
 
 export interface Connection {
   /** Rejects on a network error or timeout. */
   post(body: string, headers: Record<string, string>): Promise<Response>;
   close(): void;
-  /** Sends the bodies before returning, waiting at most timeout ms. */
+  /** Sends the bodies before returning (Node, waiting at most timeout ms), or starts sending them so they survive the page closing (browser). */
   sendNow?(bodies: string[], headers: Record<string, string>, timeout: number): void;
 }
 
@@ -111,9 +113,18 @@ export class HttpTransport implements Transport {
     const pending = this.current ? [this.current, ...this.queue] : [...this.queue];
     this.closed = true;
     this.queue.length = 0;
+    this.sendNow(pending, timeout);
+  }
+
+  // What is being sent already goes out with keepalive in the browser.
+  sendQueued(): void {
+    if (!this.closed) this.sendNow(this.queue.splice(0), 0);
+  }
+
+  private sendNow(pending: Envelope[], timeout: number): void {
     if (!pending.length || Date.now() < this.pausedUntil || !this.connection.sendNow) return;
     const sentAt = new Date().toISOString();
-    debug(`sending ${pending.length} envelope(s) before the process exits`);
+    debug(`sending ${pending.length} envelope(s) at once`);
     const bodies = pending.map((envelope) => JSON.stringify({ ...envelope, sent_at: sentAt }));
     this.connection.sendNow(bodies, this.headers, timeout);
   }
@@ -192,4 +203,6 @@ export class ConsoleTransport implements Transport {
   }
 
   drain(): void {}
+
+  sendQueued(): void {}
 }

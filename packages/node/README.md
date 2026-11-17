@@ -66,6 +66,35 @@ caught later or nobody catches it.
 last 100 of each request (or of the process, outside requests), so an error
 shows what was printed before it. What they print doesn't change.
 
+## Express
+
+Express 4 and 5 catch an error in a route and answer with a 500 page, so it
+never reaches Node as uncaught. Add the SDK's error handler after your routes
+to report it:
+
+```js
+import express from "express";
+import * as zapfault from "@zapfault/node";
+
+zapfault.init();
+
+const app = express();
+app.get("/orders/:id", getOrder);
+
+zapfault.setupExpressErrorHandler(app); // after the routes, before your own error handlers
+```
+
+It reports errors that would become a 5xx (no `status`, or 500 and up) as
+unhandled, then passes them on to the next error handler, so your app answers
+as before. A 404 or another 4xx you throw on purpose is not reported.
+
+Each error carries the route as written, with the prefix of the router it is
+mounted on (`GET /api/orders/:id`), and the request: method, URL, query string
+and headers. `Cookie`, `Authorization`, API key and client-IP headers are left
+out, and headers or query values whose names look secret (`token`,
+`password`, `session`, …) are sent as `[Filtered]`. No body and no IP. The
+request is read only when an error is sent.
+
 ## Errors nobody catches
 
 Node's own behavior stays as it is. An uncaught error still prints the way
@@ -152,6 +181,8 @@ zapfault.captureMessage("Payment provider is slow", "warn"); // error: "warn" is
 | `setContext(name, data)` | Structured data shown on the event, not searchable. `null` removes it. |
 | `addBreadcrumb(breadcrumb)` | Something that happened: `message`, `category`, `level`, `type`, `data`. |
 | `withScope(callback)` | Runs `callback`; what it sets stays inside it. Returns what `callback` returns. |
+| `setupExpressErrorHandler(app)` | Reports the errors of an Express app's routes. See [Express](#express). |
+| `captureUnhandled(error, mechanism)` | For framework packages: sends an error a framework caught, marked unhandled, with the framework's name. Apps use `captureException`. |
 | `flush(timeout = 2000)` | Resolves `true` once everything captured so far is sent, `false` if time ran out. |
 | `close(timeout = 2000)` | Flushes, then turns the SDK off. |
 | `isEnabled()` | Whether the SDK is on. |

@@ -1,0 +1,52 @@
+{
+  "name": "@zapfault/nextjs",
+  "version": "0.1.0",
+  "description": "Error tracking for Next.js apps, sent to Zapfault",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "edge-light": {
+        "import": "./dist/edge.js",
+        "require": "./dist/edge.cjs"
+      },
+      "import": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      },
+      "require": {
+        "types": "./dist/server.d.cts",
+        "default": "./dist/server.cjs"
+      }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      },
+      "require": {
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
+      }
+    }
+  },
+  "main": "./dist/server.cjs",
+  "types": "./dist/server.d.ts",
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "dependencies": {
+    "@zapfault/browser": "workspace:^",
+    "@zapfault/node": "workspace:^",
+    "@zapfault/react": "workspace:^"
+  },
+  "peerDependencies": {
+    "next": ">=15",
+    "react": ">=18"
+  },
+  "scripts": {
+    "build": "tsup"
+  }
+}

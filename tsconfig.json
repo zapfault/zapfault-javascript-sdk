@@ -13,5 +13,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["packages/*/src", "packages/*/tsup.config.ts"]
+  "include": ["packages/core/src", "packages/node/src", "packages/*/tsup.config.ts"]
 }

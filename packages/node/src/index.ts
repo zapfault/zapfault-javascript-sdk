@@ -3,27 +3,34 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
+import { format } from "node:util";
 import {
+  type Options as CoreOptions,
   close,
   debug,
   describe,
   getClient,
-  type Options,
   type Platform,
+  patchConsole,
   type Scope,
   start,
 } from "@zapfault/core";
 import { version } from "../package.json";
 import { frame } from "./frames";
 import { installHooks } from "./hooks";
-import { patchConsole, patchServers } from "./patches";
+import { patchServers } from "./patches";
 import { connect } from "./transport";
 
-export type { Breadcrumb, BreadcrumbType, Event, Hint, Level, Options, User } from "@zapfault/core";
+export type { Breadcrumb, BreadcrumbType, Event, Hint, Level, Request, User } from "@zapfault/core";
+
+/** "http" gives each incoming request its own scope. */
+export type Integration = "http";
+export type Options = CoreOptions<Integration>;
 export {
   addBreadcrumb,
   captureException,
   captureMessage,
+  captureUnhandled,
   close,
   flush,
   isEnabled,
@@ -33,6 +40,7 @@ export {
   setUser,
   withScope,
 } from "@zapfault/core";
+export { type ExpressApp, setupExpressErrorHandler } from "./express";
 
 const scopes = new AsyncLocalStorage<Scope>();
 
@@ -67,7 +75,7 @@ export function init(options: Options = {}): void {
       process.on("beforeExit", beforeExit);
       installHooks();
       patchServers();
-      patchConsole();
+      patchConsole(format);
     }
   } catch (error) {
     debug(`init failed: ${describe(error)}`);

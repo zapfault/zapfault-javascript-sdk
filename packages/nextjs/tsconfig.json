@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": ["node"],
+    "paths": {
+      "@zapfault/browser": ["../browser/src/index.ts"],
+      "@zapfault/core": ["../core/src/index.ts"],
+      "@zapfault/node": ["../node/src/index.ts"],
+      "@zapfault/react": ["../react/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

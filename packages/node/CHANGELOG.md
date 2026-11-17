@@ -25,3 +25,7 @@ least one more minor release (one more major release from 1.0).
   each also read from `ZAPFAULT_*` where it has a variable.
 - Types `Options`, `Level`, `Event`, `Hint`, `User`, `Breadcrumb` and
   `BreadcrumbType`.
+- `setupExpressErrorHandler(app)` reports the 5xx errors of Express 4 and 5
+  routes with the route (router prefix included) and the request; secret
+  headers and query values are left out or filtered.
+- `captureUnhandled(error, mechanism)` for framework packages; type `Request`.

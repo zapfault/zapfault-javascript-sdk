@@ -66,7 +66,19 @@ export interface Event {
   tags?: Record<string, string>;
   contexts?: Record<string, unknown>;
   breadcrumbs?: Array<Breadcrumb & { timestamp: string }>;
+  /** The route or job being handled, as written: "GET /orders/:id". */
+  route?: string;
+  request?: Request;
   _meta?: { message?: { truncated_from: number } };
+}
+
+/** The request being handled, without secrets: no body or cookies, credential headers dropped. */
+export interface Request {
+  method?: string;
+  /** Without the query string. */
+  url?: string;
+  query_string?: string;
+  headers?: Record<string, string>;
 }
 
 export interface Resource {
@@ -75,7 +87,8 @@ export interface Resource {
   environment?: string;
   host?: string;
   runtime?: { name: string; version: string };
-  os?: { name: string; version: string };
+  os?: { name: string; version?: string };
+  browser?: { name: string; version?: string };
 }
 
 export interface Envelope {

@@ -4,16 +4,17 @@
 import { warnOnce } from "./debug";
 import type { Event, Hint } from "./protocol";
 
-export interface Options {
-  /** Where to send events; without one the SDK is off. Default: ZAPFAULT_DSN. */
+/** Integration is the SDK's integration names, so a misspelled one is a compile error. */
+export interface Options<Integration extends string = string> {
+  /** Where to send events; without one the SDK is off. Default in Node: ZAPFAULT_DSN. */
   dsn?: string;
   /** false turns the SDK off. */
   enabled?: boolean;
   /** Prints what the SDK does. */
   debug?: boolean;
-  /** Default: APP_ENV, ENVIRONMENT or NODE_ENV, then "production". */
+  /** Default in Node: APP_ENV, ENVIRONMENT or NODE_ENV; then "production". */
   environment?: string;
-  /** The app's version. Default: the commit your host sets, then `git rev-parse HEAD`. */
+  /** The app's version. Default in Node: the commit your host sets, then `git rev-parse HEAD`. */
   release?: string;
   /** The name of this app or service. */
   service?: string;
@@ -23,7 +24,7 @@ export interface Options {
   transport?: "http" | "console";
   /** Events waiting to be sent; more are dropped. Default 100. */
   maxQueueSize?: number;
-  /** Milliseconds to keep sending when the process ends. Default 2000. */
+  /** Milliseconds to keep sending when a Node process ends. Default 2000. */
   shutdownTimeout?: number;
   /**
    * Called with each event before it is sent: return it (changed or not) to
@@ -35,11 +36,9 @@ export interface Options {
   maxBreadcrumbs?: number;
   /** console.log, info, warn and error become breadcrumbs. Default true. */
   consoleBreadcrumbs?: boolean;
-  /** Integrations to turn off: "http" gives each incoming request its own scope. */
+  /** Integrations to turn off, by name. */
   disabledIntegrations?: Integration[];
 }
-
-export type Integration = "http";
 
 type Optional = "dsn" | "release" | "service" | "beforeSend";
 export type Resolved = Required<Omit<Options, Optional>> & Pick<Options, Optional>;
@@ -138,10 +137,10 @@ function breadcrumbs(value: unknown): number {
   return n;
 }
 
-function names(value: unknown): Integration[] {
+function names(value: unknown): string[] {
   const list = typeof value === "string" ? [value] : value;
   if (!Array.isArray(list)) throw new TypeError();
-  return list.map(String) as Integration[];
+  return list.map(String);
 }
 
 function milliseconds(value: unknown): number {

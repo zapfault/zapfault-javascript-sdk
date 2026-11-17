@@ -6,30 +6,29 @@ import { Client, type Platform } from "./client";
 import { debug, describe, setDebug, warnOnce } from "./debug";
 import { type Dsn, parseDsn } from "./dsn";
 import { type Options, type Resolved, resolveOptions } from "./options";
-import type { Breadcrumb, Level, User } from "./protocol";
+import type { Breadcrumb, Event, Level, User } from "./protocol";
 import { currentScope, fork, resetScopes, type Scope } from "./scope";
-
-let client: Client | undefined;
+import { state } from "./state";
 
 /** The platform's init calls this; calling it again replaces the earlier setup. */
 export function start(options: Options, platform: Platform): Client | undefined {
-  const old = client;
-  client = undefined;
+  const old = state.client;
+  state.client = undefined;
   if (old) void old.transport.close(old.options.shutdownTimeout);
   const resolved = resolveOptions(options, platform.env);
   resetScopes(resolved.maxBreadcrumbs, platform.scopes);
-  client = create(resolved, platform);
-  return client;
+  state.client = create(resolved, platform);
+  return state.client;
 }
 
 export function getClient(): Client | undefined {
-  return client;
+  return state.client;
 }
 
 /** Sends a message as an event. Returns its event ID, or undefined when the SDK is off. */
 export function captureMessage(message: string, level: Level = "info"): string | undefined {
   try {
-    return client?.captureMessage(String(message), level);
+    return state.client?.captureMessage(String(message), level);
   } catch (error) {
     debug(`captureMessage failed: ${describe(error)}`);
     return undefined;
@@ -46,10 +45,19 @@ export function captureException(error: unknown): string | undefined {
   return captureUnhandled(error, "manual", true);
 }
 
-/** For the platform's hooks: an error nobody caught, with how it was caught. */
-export function captureUnhandled(error: unknown, mechanism: string, handled = false): string | undefined {
+/**
+ * For the SDK's hooks and Zapfault's framework packages (React, Next.js), not
+ * for apps: an error the framework caught, with how (mechanism); fill adds
+ * what the framework knows, like the route.
+ */
+export function captureUnhandled(
+  error: unknown,
+  mechanism: string,
+  handled = false,
+  fill?: (event: Event) => void,
+): string | undefined {
   try {
-    return client?.captureException(error, mechanism, handled);
+    return state.client?.captureException(error, mechanism, handled, fill);
   } catch (e) {
     debug(`captureException failed: ${describe(e)}`);
     return undefined;
@@ -87,16 +95,23 @@ export function addBreadcrumb(breadcrumb: Breadcrumb): void {
  * across every await. Returns what callback returns.
  */
 export function withScope<T>(callback: () => T): T {
-  return client ? fork(callback) : callback();
+  return state.client ? fork(callback) : callback();
 }
 
-/** For the platform: runs one incoming request in its own scope. */
-export function requestScope<T>(callback: () => T): T {
-  return client && !client.options.disabledIntegrations.includes("http") ? fork(callback, true) : callback();
+/** For the platform: runs one incoming request in its own scope; fill adds the request to an event. */
+export function requestScope<T>(callback: () => T, fill: (event: Event) => void): T {
+  return state.client && !state.client.options.disabledIntegrations.includes("http")
+    ? fork(callback, fill)
+    : callback();
+}
+
+/** For the platform: fills every event in, like the browser's page URL. */
+export function addProcessor(processor: (event: Event) => void): void {
+  onScope((scope) => scope.processors.push(processor));
 }
 
 function onScope(change: (scope: Scope) => void): void {
-  if (!client) return;
+  if (!state.client) return;
   try {
     change(currentScope());
   } catch (error) {
@@ -107,7 +122,7 @@ function onScope(change: (scope: Scope) => void): void {
 /** Waits until everything captured so far is sent, at most timeout ms. Resolves false if time ran out. */
 export async function flush(timeout = 2000): Promise<boolean> {
   try {
-    return client ? await client.transport.flush(timeout) : true;
+    return state.client ? await state.client.transport.flush(timeout) : true;
   } catch (error) {
     debug(`flush failed: ${describe(error)}`);
     return false;
@@ -116,8 +131,8 @@ export async function flush(timeout = 2000): Promise<boolean> {
 
 /** Flushes, then turns the SDK off. */
 export async function close(timeout = 2000): Promise<boolean> {
-  const closing = client;
-  client = undefined;
+  const closing = state.client;
+  state.client = undefined;
   try {
     return closing ? await closing.transport.close(timeout) : true;
   } catch (error) {
@@ -127,7 +142,7 @@ export async function close(timeout = 2000): Promise<boolean> {
 }
 
 export function isEnabled(): boolean {
-  return client !== undefined;
+  return state.client !== undefined;
 }
 
 function create(options: Resolved, platform: Platform): Client | undefined {

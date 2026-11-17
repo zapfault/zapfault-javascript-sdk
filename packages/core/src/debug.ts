@@ -1,21 +1,20 @@
 // The SDK's own messages, printed to stderr as "[zapfault] ...".
 
-let enabled = false;
-const warned = new Set<string>();
+import { state } from "./state";
 
 export function setDebug(on: boolean): void {
-  enabled = on;
+  state.debug = on;
 }
 
 /** Prints only with debug: true. */
 export function debug(message: string): void {
-  if (enabled) print(message);
+  if (state.debug) print(message);
 }
 
 /** Prints even without debug, but each message only once. */
 export function warnOnce(message: string): void {
-  if (warned.has(message)) return;
-  warned.add(message);
+  if (state.warned.has(message)) return;
+  state.warned.add(message);
   print(`warning: ${message}`);
 }
 
@@ -31,19 +30,17 @@ function print(message: string): void {
   write(`[zapfault] ${message}`);
 }
 
-let writing = false;
-
 /** Prints to stderr; console breadcrumbs skip what the SDK itself prints. */
 export function write(text: string): void {
-  writing = true;
+  state.writing = true;
   try {
     console.error(text);
   } catch {
   } finally {
-    writing = false;
+    state.writing = false;
   }
 }
 
 export function isWriting(): boolean {
-  return writing;
+  return state.writing;
 }

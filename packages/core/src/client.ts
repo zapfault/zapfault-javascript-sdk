@@ -8,6 +8,7 @@ import { exceptionValues, MAX_VALUE, type ToFrame, truncate } from "./event";
 import type { Env, Resolved } from "./options";
 import type { Envelope, Event, Hint, Level, Resource } from "./protocol";
 import { currentScope, LEVELS, type ScopeStorage, scopeFor } from "./scope";
+import { state } from "./state";
 import { type Connection, ConsoleTransport, HttpTransport, type Transport } from "./transport";
 
 export interface Platform {
@@ -19,10 +20,6 @@ export interface Platform {
   scopes: ScopeStorage;
   connect(endpoint: string): Connection;
 }
-
-// The same error is sent once: captureException(e) then `throw e` would
-// otherwise be reported again as uncaught. Kept across init calls.
-const captured = new WeakSet<object>();
 
 export class Client {
   readonly transport: Transport;
@@ -39,11 +36,7 @@ export class Client {
         ? new ConsoleTransport()
         : new HttpTransport(
             platform.connect(dsn.endpoint),
-            {
-              "Content-Type": "application/json",
-              "X-Zapfault-Key": dsn.publicKey,
-              "User-Agent": `${sdk.name}/${sdk.version}`,
-            },
+            { "Content-Type": "application/json", "X-Zapfault-Key": dsn.publicKey },
             options.maxQueueSize,
           );
     const resource = Object.entries(platform.resource(options)).filter(([, v]) => v);
@@ -63,13 +56,20 @@ export class Client {
     return this.send(event, {});
   }
 
-  captureException(error: unknown, mechanism: string, handled: boolean): string | undefined {
+  captureException(
+    error: unknown,
+    mechanism: string,
+    handled: boolean,
+    fill?: (event: Event) => void,
+  ): string | undefined {
     if (typeof error === "object" && error !== null) {
-      if (captured.has(error)) {
+      // The same error is sent once: captureException(e) then `throw e` would
+      // otherwise be reported again as uncaught. Kept across init calls.
+      if (state.captured.has(error)) {
         debug("exception already captured");
         return undefined;
       }
-      captured.add(error);
+      state.captured.add(error);
     }
     if (!this.sampled()) return undefined;
     const values = exceptionValues(error, this.platform.frame);
@@ -78,6 +78,7 @@ export class Client {
     const event = this.event("error");
     event.exception = { values };
     scopeFor(error).apply(event);
+    fill?.(event);
     return this.send(event, { originalException: error });
   }
 

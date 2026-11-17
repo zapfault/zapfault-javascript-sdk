@@ -2,3 +2,4 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: true
+autoInstallPeers: false # peers (react, next) are the app's; the workspace has what it type-checks with

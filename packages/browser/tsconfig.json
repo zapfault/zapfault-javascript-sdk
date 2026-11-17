@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2020", "es2022.error", "dom", "dom.iterable"],
+    "types": [],
+    "paths": { "@zapfault/core": ["../core/src/index.ts"] }
+  },
+  "include": ["src"]
+}

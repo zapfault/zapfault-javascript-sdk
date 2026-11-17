@@ -7,9 +7,10 @@
 // nothing set inside it leaks out, and the Node SDK opens such a copy for
 // every incoming request, which keeps requests apart.
 
-import { debug } from "./debug";
+import { debug, describe } from "./debug";
 import { MAX_VALUE, truncate } from "./event";
 import type { Breadcrumb, BreadcrumbType, Event, Level, User } from "./protocol";
+import { state } from "./state";
 
 const MAX_TAGS = 50;
 const MAX_TAG_VALUE = 200;
@@ -41,6 +42,9 @@ export class Scope {
   contexts: Record<string, unknown> = {};
   breadcrumbs: Crumb[] = [];
   inRequest = false; // the scope opened for an incoming request
+  // Functions that fill an event in when it is sent: the request is read this
+  // way, so requests without errors read nothing.
+  processors: Array<(event: Event) => void> = [];
 
   constructor(readonly maxBreadcrumbs = 100) {}
 
@@ -51,6 +55,7 @@ export class Scope {
     scope.contexts = { ...this.contexts };
     if (breadcrumbs) scope.breadcrumbs = [...this.breadcrumbs];
     scope.inRequest = this.inRequest;
+    scope.processors = [...this.processors];
     return scope;
   }
 
@@ -118,26 +123,32 @@ export class Scope {
     if (Object.keys(this.tags).length) event.tags = { ...this.tags };
     if (Object.keys(this.contexts).length) event.contexts = { ...this.contexts };
     if (this.breadcrumbs.length) event.breadcrumbs = [...this.breadcrumbs];
+    for (const processor of this.processors) {
+      try {
+        processor(event);
+      } catch (error) {
+        debug(`filling in the event failed: ${describe(error)}`);
+      }
+    }
   }
 }
 
-let global = new Scope();
-let storage: ScopeStorage | undefined;
-const errorScopes = new WeakMap<object, Scope>();
-
 /** init starts the process-wide scope over. */
 export function resetScopes(maxBreadcrumbs: number, store: ScopeStorage): void {
-  global = new Scope(maxBreadcrumbs);
-  storage = store;
+  state.global = new Scope(maxBreadcrumbs);
+  state.storage = store;
 }
 
 export function currentScope(): Scope {
-  return storage?.get() ?? global;
+  const active = state.storage?.get();
+  if (active) return active;
+  if (!state.global) state.global = new Scope();
+  return state.global;
 }
 
 /** The scope an error was thrown in, if it left a withScope block or a request. */
 export function scopeFor(error: unknown): Scope {
-  return (typeof error === "object" && error !== null && errorScopes.get(error)) || currentScope();
+  return (typeof error === "object" && error !== null && state.errorScopes.get(error)) || currentScope();
 }
 
 /**
@@ -146,11 +157,15 @@ export function scopeFor(error: unknown): Scope {
  * (or not) after the block ends. A request starts without the breadcrumbs
  * logged outside it, such as other requests' console lines.
  */
-export function fork<T>(callback: () => T, request = false): T {
+export function fork<T>(callback: () => T, request?: (event: Event) => void): T {
+  const { storage } = state;
   const active = storage?.get();
   if (!storage || (request && active?.inRequest)) return callback(); // a request in a request keeps its own
-  const scope = (active ?? global).copy(!request);
-  if (request) scope.inRequest = true;
+  const scope = (active ?? currentScope()).copy(!request);
+  if (request) {
+    scope.inRequest = true;
+    scope.processors.push(request);
+  }
   let result: T;
   try {
     result = storage.run(scope, callback);
@@ -168,7 +183,8 @@ export function fork<T>(callback: () => T, request = false): T {
 }
 
 function remember(error: unknown, scope: Scope): void {
-  if (typeof error === "object" && error !== null && !errorScopes.has(error)) errorScopes.set(error, scope);
+  if (typeof error === "object" && error !== null && !state.errorScopes.has(error))
+    state.errorScopes.set(error, scope);
 }
 
 /** Data JSON can always hold: deep or long structures are cut, other values become text. */

@@ -8,13 +8,15 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "check": "tsc && biome check",
+    "check": "tsc && tsc -p packages/browser && tsc -p packages/react && tsc -p packages/nextjs && biome check",
     "size": "pnpm -r build && size-limit"
   },
   "devDependencies": {
     "@biomejs/biome": "~2.6.7",
     "@size-limit/file": "~12.1.0",
     "@types/node": "~18.19.130",
+    "@types/react": "~19.3.0",
+    "react": "~19.3.1",
     "size-limit": "~12.1.0",
     "tsup": "~8.5.1",
     "typescript": "~6.0.3"
@@ -24,6 +26,11 @@
       "name": "@zapfault/node",
       "path": "packages/node/dist/index.js",
       "limit": "12 KB"
+    },
+    {
+      "name": "@zapfault/browser",
+      "path": "packages/browser/dist/index.js",
+      "limit": "10 KB"
     }
   ]
 }

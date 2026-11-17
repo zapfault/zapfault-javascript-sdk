@@ -9,6 +9,7 @@ import type { Socket } from "node:net";
 import { Worker } from "node:worker_threads";
 import zlib from "node:zlib";
 import { type Connection, debug, type Response } from "@zapfault/core";
+import { version } from "../package.json";
 
 const TIMEOUT = 5_000;
 const IDLE_CLOSE = 30_000; // the server closes after 60 s, so normally the SDK does it
@@ -84,7 +85,7 @@ function encode(
   headers: Record<string, string>,
 ): { body: Buffer; headers: Record<string, string> } {
   let body: Buffer = Buffer.from(text);
-  const sent = { ...headers };
+  const sent: Record<string, string> = { ...headers, "User-Agent": `zapfault.node/${version}` };
   if (body.length > 1024) {
     body = zlib.gzipSync(body);
     sent["Content-Encoding"] = "gzip";
