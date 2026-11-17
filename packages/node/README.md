@@ -52,6 +52,24 @@ over the environment variable.
 | `transport` | `ZAPFAULT_TRANSPORT` | `"http"`; `"console"` prints events instead of sending them |
 | `maxQueueSize` | | `100`: events waiting to be sent; more are dropped |
 | `shutdownTimeout` | | `2000` milliseconds |
+| `beforeSend` | | Called with each event before it is sent; return it, changed or not, or `null` to drop it |
+
+## Types
+
+The package is written in TypeScript and ships its types, so editors show
+every option and function with its description. A misspelled option or level
+is a compile error:
+
+```ts
+import * as zapfault from "@zapfault/node";
+import type { Event } from "@zapfault/node";
+
+zapfault.init({
+  sampleRate: 0.5,
+  beforeSend: (event: Event) => (event.message?.includes("health check") ? null : event),
+});
+zapfault.captureMessage("Payment provider is slow", "warn"); // error: "warn" is not a Level
+```
 
 ## Functions
 

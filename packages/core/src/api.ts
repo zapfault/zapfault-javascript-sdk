@@ -5,7 +5,8 @@
 import { Client, type Platform } from "./client";
 import { debug, describe, setDebug, warnOnce } from "./debug";
 import { type Dsn, parseDsn } from "./dsn";
-import { type Level, type Options, type Resolved, resolveOptions } from "./options";
+import { type Options, type Resolved, resolveOptions } from "./options";
+import type { Level } from "./protocol";
 
 let client: Client | undefined;
 

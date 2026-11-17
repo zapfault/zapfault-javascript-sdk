@@ -4,8 +4,7 @@
 // ConsoleTransport prints them instead.
 
 import { debug, describe, warnOnce } from "./debug";
-
-export type Envelope = Record<string, unknown>;
+import type { Envelope } from "./protocol";
 
 export interface Transport {
   send(envelope: Envelope): void;

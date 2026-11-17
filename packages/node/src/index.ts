@@ -6,7 +6,7 @@ import { close, debug, describe, getClient, type Options, type Platform, start }
 import { version } from "../package.json";
 import { connect } from "./transport";
 
-export type { Level, Options } from "@zapfault/core";
+export type { Event, Level, Options } from "@zapfault/core";
 export { captureMessage, close, flush, isEnabled } from "@zapfault/core";
 
 const node: Platform = {

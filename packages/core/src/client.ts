@@ -2,27 +2,26 @@
 // this process (the resource) and the transport, and turns a capture into an
 // envelope. What differs between Node and the browser comes in a Platform.
 
-import { debug } from "./debug";
+import { debug, describe, warnOnce } from "./debug";
 import type { Dsn } from "./dsn";
 import type { Env, Resolved } from "./options";
+import type { Envelope, Event, Level, Resource } from "./protocol";
 import { type Connection, ConsoleTransport, HttpTransport, type Transport } from "./transport";
 
 export interface Platform {
-  platform: "node" | "browser";
-  sdk: { name: string; version: string };
+  platform: Event["platform"];
+  sdk: Envelope["sdk"];
   env: Env;
-  resource(options: Resolved): Record<string, unknown>;
+  resource(options: Resolved): Resource;
   connect(endpoint: string): Connection;
 }
 
-type Item = Record<string, unknown>;
-
-const LEVELS = ["fatal", "error", "warning", "info", "debug"];
+const LEVELS: readonly string[] = ["fatal", "error", "warning", "info", "debug"] satisfies Level[];
 const MAX_MESSAGE = 8192;
 
 export class Client {
   readonly transport: Transport;
-  private readonly head: Record<string, unknown>;
+  private readonly head: Omit<Envelope, "items">;
 
   constructor(
     readonly options: Resolved,
@@ -46,16 +45,16 @@ export class Client {
     this.head = { protocol: 1, sdk, resource: Object.fromEntries(resource) };
   }
 
-  captureMessage(message: string, level: string): string | undefined {
+  captureMessage(message: string, level: Level): string | undefined {
     if (!this.sampled()) return undefined;
     if (!LEVELS.includes(level)) {
       debug(`unknown level "${level}", using "info"`);
       level = "info";
     }
-    const item = this.item(level);
-    item.message = truncate(message, MAX_MESSAGE);
-    if (message.length > MAX_MESSAGE) item._meta = { message: { truncated_from: message.length } };
-    return this.send(item);
+    const event = this.event(level);
+    event.message = truncate(message, MAX_MESSAGE);
+    if (message.length > MAX_MESSAGE) event._meta = { message: { truncated_from: message.length } };
+    return this.send(event);
   }
 
   private sampled(): boolean {
@@ -64,7 +63,7 @@ export class Client {
     return false;
   }
 
-  private item(level: string): Item {
+  private event(level: Level): Event {
     return {
       type: "error",
       event_id: eventId(),
@@ -74,9 +73,24 @@ export class Client {
     };
   }
 
-  private send(item: Item): string {
-    this.transport.send({ ...this.head, items: [item] });
-    return item.event_id as string;
+  private send(event: Event): string | undefined {
+    const { beforeSend } = this.options;
+    if (beforeSend) {
+      let kept: Event | null;
+      try {
+        kept = beforeSend(event);
+      } catch (error) {
+        warnOnce(`beforeSend threw, the event was dropped: ${describe(error)}`);
+        return undefined;
+      }
+      if (!kept) {
+        debug("event dropped by beforeSend");
+        return undefined;
+      }
+      event = kept;
+    }
+    this.transport.send({ ...this.head, items: [event] });
+    return event.event_id;
   }
 }
 

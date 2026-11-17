@@ -2,8 +2,7 @@
 // variable, then the default.
 
 import { warnOnce } from "./debug";
-
-export type Level = "fatal" | "error" | "warning" | "info" | "debug";
+import type { Event } from "./protocol";
 
 export interface Options {
   /** Where to send events; without one the SDK is off. Default: ZAPFAULT_DSN. */
@@ -26,20 +25,15 @@ export interface Options {
   maxQueueSize?: number;
   /** Milliseconds to keep sending when the process ends. Default 2000. */
   shutdownTimeout?: number;
+  /**
+   * Called with each event before it is sent: return it (changed or not) to
+   * send it, or null to drop it. If it throws, the event is dropped.
+   */
+  beforeSend?: (event: Event) => Event | null;
 }
 
-export interface Resolved {
-  dsn?: string;
-  enabled: boolean;
-  debug: boolean;
-  environment: string;
-  release?: string;
-  service?: string;
-  sampleRate: number;
-  transport: "http" | "console";
-  maxQueueSize: number;
-  shutdownTimeout: number;
-}
+type Optional = "dsn" | "release" | "service" | "beforeSend";
+export type Resolved = Required<Omit<Options, Optional>> & Pick<Options, Optional>;
 
 export type Env = (name: string) => string | undefined;
 
@@ -64,7 +58,7 @@ export function resolveOptions(input: Options, env: Env): Resolved {
     try {
       return convert(value);
     } catch {
-      warnOnce(`invalid ${name} ${JSON.stringify(value)}, using ${JSON.stringify(fallback)}`);
+      warnOnce(`invalid ${name} ${show(value)}, using ${show(fallback)}`);
       return fallback;
     }
   }
@@ -81,9 +75,18 @@ export function resolveOptions(input: Options, env: Env): Resolved {
     transport: get("transport", transport, "http"),
     maxQueueSize: get("maxQueueSize", count, 100, false),
     shutdownTimeout: get("shutdownTimeout", milliseconds, 2000, false),
+    beforeSend: get("beforeSend", fn, undefined, false),
   };
   for (const name of Object.keys(args)) warnOnce(`unknown option "${name}" ignored`);
   return resolved;
+}
+
+function show(value: unknown): string {
+  try {
+    return typeof value === "function" ? "function" : String(JSON.stringify(value));
+  } catch {
+    return String(value);
+  }
 }
 
 function text(value: unknown): string {
@@ -121,6 +124,11 @@ function milliseconds(value: unknown): number {
   const n = number(value);
   if (!Number.isFinite(n) || n < 0) throw new RangeError();
   return n;
+}
+
+function fn(value: unknown): Resolved["beforeSend"] {
+  if (typeof value !== "function") throw new TypeError();
+  return value as Resolved["beforeSend"];
 }
 
 function transport(value: unknown): "http" | "console" {
