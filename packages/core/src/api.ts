@@ -5,6 +5,7 @@
 import { Client, type Platform } from "./client";
 import { debug, describe, setDebug, warnOnce } from "./debug";
 import { type Dsn, parseDsn } from "./dsn";
+import { MAX_FRAMES } from "./event";
 import { type Options, type Resolved, resolveOptions } from "./options";
 import type { Breadcrumb, Event, Level, User } from "./protocol";
 import { currentScope, fork, resetScopes, type Scope } from "./scope";
@@ -15,6 +16,13 @@ export function start(options: Options, platform: Platform): Client | undefined 
   const old = state.client;
   state.client = undefined;
   if (old) void old.transport.close(old.options.shutdownTimeout);
+  // V8 records only 10 frames per error by default. Record more than the
+  // 100 sent, so a deeper stack is cut with the count of what was left out.
+  // Engines without the setting (Firefox, Safari) are left alone.
+  const v8 = Error as { stackTraceLimit?: number };
+  if (typeof v8.stackTraceLimit === "number" && v8.stackTraceLimit < MAX_FRAMES * 2) {
+    v8.stackTraceLimit = MAX_FRAMES * 2;
+  }
   const resolved = resolveOptions(options, platform.env);
   resetScopes(resolved.maxBreadcrumbs, platform.scopes);
   state.client = create(resolved, platform);

@@ -26,6 +26,6 @@ export function parseDsn(value: string): Dsn {
   if (!/^[0-9]+$/.test(project)) throw new Error("it must end with the project ID, a number");
   return {
     publicKey: url.username,
-    endpoint: `${url.protocol}//${url.host}${path.join("/")}/ingest/v1/${project}/envelope`,
+    endpoint: `${url.protocol}//${url.host}${path.join("/")}/api/ingest/v1/${project}/envelope`,
   };
 }

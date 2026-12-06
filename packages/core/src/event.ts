@@ -8,7 +8,7 @@ import { parseStack, type StackLine } from "./stack";
 export type ToFrame = (line: StackLine) => Frame;
 
 const MAX_CHAIN = 10;
-const MAX_FRAMES = 100;
+export const MAX_FRAMES = 100;
 export const MAX_VALUE = 8192;
 
 export function exceptionValues(error: unknown, toFrame: ToFrame): Exception[] {
